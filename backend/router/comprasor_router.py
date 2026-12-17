@@ -1,0 +1,46 @@
+"""API endpoints for prompt compression."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, HTTPException
+
+from backend.schema.compressor_schema import CompressRequest, CompressResponse
+from backend.services.compressor_service import get_compressor
+
+router = APIRouter()
+
+
+@router.get("/")
+def root() -> dict[str, str]:
+    """Root endpoint with API navigation info."""
+    return {
+        "message": "Prompt Compandor API is running.",
+        "docs": "/docs",
+        "health": "/health",
+        "compress": "/compress (POST)",
+    }
+
+
+@router.get("/health")
+def health_check() -> dict[str, str]:
+    """Check service readiness and active model/device."""
+    compressor = get_compressor()
+    return {
+        "status": "ok",
+        "model": compressor.model_name,
+        "device": compressor.device,
+    }
+
+
+@router.post("/compress", response_model=CompressResponse)
+def compress_prompt(payload: CompressRequest) -> CompressResponse:
+    """Compress the provided prompt text to the requested token ratio."""
+    try:
+        compressor = get_compressor()
+        result = compressor.compress(
+            text=payload.text,
+            compression_ratio=payload.compression_ratio,
+        )
+        return CompressResponse(**result)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
