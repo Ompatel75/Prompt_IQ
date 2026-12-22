@@ -2,7 +2,7 @@
 
 A standalone, token-level prompt compression engine written in Python using PyTorch and Hugging Face Transformers (GPT-2 Small).
 
-> **Note:** This is an initial experimental implementation inspired by the LLMLingua paper, not a claim of reproducing the full LLMLingua algorithm. It performs token-level importance scoring and selection rather than generative summarization.
+> **Disclaimer:** This is an initial experimental implementation inspired by the LLMLingua paper, not a claim of reproducing the full LLMLingua algorithm. It performs token-level importance scoring and selection rather than generative summarization. Leave-one-out and attention-based importance scoring are noted as **future work** and are not implemented here.
 
 ## Project Structure
 
@@ -14,10 +14,12 @@ logic/
         tokenizer/
             tokenization.py     # Hugging Face tokenizer wrapper & token counting
         scoring/
-            token_scorer.py     # Token-level surprisal & importance scoring
+            token_protection.py # Protected token & filler-word detection (BPE-aligned)
+            token_scorer.py     # Raw surprisal, windowed smoothing & importance scoring
         compression/
-            token_selector.py   # Budget-constrained token selection & structure repair
-            compressor.py       # PromptCompressor orchestration & text reconstruction
+            token_selector.py   # Protected-aware selection, filler penalty & subword repair
+            sentence_budget.py  # Sentence-level coarse-to-fine budget allocation
+            compressor.py       # PromptCompressor orchestration, iterative pass & reconstruction
         utils/
             metrics.py          # Compression statistics & timing
         tests/
@@ -38,7 +40,7 @@ pip install -r prompt_compressor/requirements.txt
 
 ## Usage
 
-### Python API
+### Basic Usage
 
 ```python
 from prompt_compressor.compressor import PromptCompressor
@@ -50,10 +52,67 @@ result = compressor.compress(
 )
 
 print(result["compressed_text"])
-print(result["original_tokens"])
-print(result["compressed_tokens"])
-print(result["compression_ratio"])
+print(result["original_tokens"], "->", result["compressed_tokens"])
+print("Ratio:", result["compression_ratio"])
+print("Mode:", result["mode"])
+print("Protected kept:", result["protected_token_count"])
+print("Iterations run:", result["iterations_run"])
 ```
+
+### Advanced Parameters
+
+```python
+# Compare sentence-aware (default) vs flat global selection
+res_sa = compressor.compress(
+    text="...",
+    compression_ratio=0.5,
+    mode="sentence_aware",       # default: allocates per-sentence budgets
+)
+res_flat = compressor.compress(
+    text="...",
+    compression_ratio=0.5,
+    mode="flat",                 # legacy global token ranking
+)
+
+# Toggle windowed/smoothed surprisal scoring (default: True, window_size=3)
+res_raw = compressor.compress(
+    text="...",
+    compression_ratio=0.5,
+    use_windowed_scoring=False,  # rank using raw per-token surprisal
+)
+
+# Optional iterative refinement pass (default: False)
+res_iter = compressor.compress(
+    text="...",
+    compression_ratio=0.5,
+    iterative=True,              # re-tokenize & re-score between progressive passes
+    max_iterations=3,            # upper bound on passes (converges early if done)
+)
+```
+
+### Parameters Reference
+
+| Parameter | Default | Description |
+| :--- | :--- | :--- |
+| `text` | required | Input prompt string to compress. |
+| `compression_ratio` | `0.5` | Target fraction of original tokens to keep, in `(0.0, 1.0]`. |
+| `mode` | `"sentence_aware"` | `"sentence_aware"` allocates budgets per sentence; `"flat"` ranks tokens globally. |
+| `use_windowed_scoring` | `True` | Smooths each token's raw surprisal over a centered neighbor window before ranking. |
+| `window_size` | `3` | Number of tokens in the smoothing window (must be `>= 1`). |
+| `iterative` | `False` | Runs progressive compression passes, re-scoring conditional probabilities on the reduced text after each pass. |
+| `max_iterations` | `3` | Maximum passes when `iterative=True`. |
+
+### Result Dictionary Keys
+
+- `original_text`, `compressed_text`
+- `original_tokens`, `compressed_tokens`
+- `compression_ratio` (achieved ratio `compressed_tokens / original_tokens`)
+- `target_compression_ratio` (requested ratio)
+- `reduction_percentage`
+- `processing_time_seconds`
+- `mode` (`"sentence_aware"` or `"flat"`)
+- `protected_token_count` (number of tokens force-kept in the compressed output)
+- `iterations_run` (`1` when non-iterative)
 
 ### Run the Example Script
 
@@ -68,7 +127,7 @@ python prompt_compressor/main.py
 From `logic/`:
 
 ```bash
-pytest prompt_compressor/tests
+pytest prompt_compressor/tests -v
 ```
 
 ## How Token Scoring and Selection Work
@@ -76,18 +135,35 @@ pytest prompt_compressor/tests
 1. **Tokenization (`tokenizer/tokenization.py`)**
    Input text is converted into GPT-2 BPE token IDs and token strings without adding extra special tokens, establishing the original token count.
 
-2. **Token-Level Surprisal Scoring (`models/language_model.py` & `scoring/token_scorer.py`)**
-   GPT-2 Small is loaded once (cached per model/device, auto-detecting CUDA or CPU) and run in `torch.inference_mode()`. For each token $t_i$ ($i \ge 1$), the engine computes conditional log-probability $\log P(t_i \mid t_0, \dots, t_{i-1})$ and converts it into surprisal:
+2. **Protected Token & Filler Detection (`scoring/token_protection.py`)**
+   Because GPT-2 BPE splits identifiers, contractions, numbers, and dates across multiple subwords, detection operates on exact character offsets of the decoded token pieces and maps matches back to a token-aligned boolean mask:
+   - **Force-protected tokens** (never dropped regardless of surprisal rank):
+     - Negations: `not`, `n't` (and negated contractions), `never`, `no`
+     - Numbers, units, percentages, and dates (e.g. `2026-12-22`, `50%`, `250ms`)
+     - Named entities / capitalized proper nouns and ALL-CAPS acronyms (lightweight heuristic)
+     - Code identifiers: backtick spans, `snake_case`, `camelCase`, `PascalCase`, dotted names, and function calls
+     - Essential discourse connectors: `because`, `therefore`, `however`, `but`, `although`, `since`, `unless`
+   - **Filler/hedge words** (`very`, `basically`, `just`, `actually`, `really`, `quite`) are flagged and heavily penalized so they are dropped first whenever budget is tight.
+
+3. **Token-Level Surprisal & Windowed Smoothing (`models/language_model.py` & `scoring/token_scorer.py`)**
+   GPT-2 Small is loaded once (cached per model/device, auto-detecting CUDA or CPU) and run in `torch.inference_mode()`. For each token $t_i$ ($i \ge 1$), the engine computes surprisal:
    $$S(t_i) = -\log P(t_i \mid t_0, \dots, t_{i-1})$$
-   Long prompts exceeding GPT-2's 1024-token context window are scored using an overlapping sliding window.
+   Long prompts exceeding GPT-2's 1024-token context window are scored with an overlapping sliding window. Raw `surprisal` is always preserved on each `TokenScore`. When `use_windowed_scoring=True` (default), each token's score is averaged with a centered window of neighbors (`window_size=3`) before computing `importance_score`, reducing isolated single-token spikes. First token ($t_0$) uses the sequence mean baseline, and pure whitespace/filler tokens are down-weighted.
 
-   Because **less predictable does not automatically mean more semantically important**, raw `surprisal` and `importance_score` are kept separate:
-   - The first token ($t_0$) has no prior context, so it receives a neutral baseline importance equal to the sequence mean rather than an artificial zero.
-   - Special tokens receive zero importance.
-   - Pure whitespace tokens are down-weighted so they do not displace content words.
+4. **Sentence-Aware Budget Allocation (`compression/sentence_budget.py`)**
+   In **flat** mode, global token ranking can starve an important sentence while leaving noisy fragments in a redundant one. In **sentence-aware** mode (default):
+   - Tokens are split into sentences (avoiding false splits inside decimals like `3.14` or dotted names like `os.path`).
+   - Each sentence receives a coarse importance score from the mean raw surprisal of its non-filler tokens.
+   - High-importance sentences get a larger token budget (compressed less aggressively), while repetitive/low-information sentences get a smaller budget, normalized via water-filling and largest-remainder rounding so the global target token budget is respected.
+   - Fine-grained selection (`TokenSelector`) then runs inside each sentence's own budget.
 
-3. **Token Selection & Structure Preservation (`compression/token_selector.py`)**
-   Given a `compression_ratio` in `(0.0, 1.0]`, the selector computes a target token budget (`round(original_tokens * compression_ratio)`), adds gentle structural bonuses for the opening anchor token and sentence-ending punctuation (`.`, `!`, `?`), ranks tokens by priority, and performs an orphan-subword repair pass so mid-word BPE continuations are not kept without their root token. Selected tokens are sorted back into ascending index order.
+5. **Token Selection & Optional Iterative Pass (`compression/token_selector.py` & `compression/compressor.py`)**
+   Protected tokens are force-included first, remaining budget is filled with the highest-priority unprotected tokens (with filler words penalized last), and an orphan-subword repair pass prevents keeping broken BPE tails without dropping protected tokens. When `iterative=True`, compression runs in up to `max_iterations` progressive passes, re-tokenizing and re-scoring the reduced text after each pass so conditional probabilities reflect the remaining context.
 
-4. **Text Reconstruction & Metrics (`compression/compressor.py` & `utils/metrics.py`)**
-   Selected token IDs are decoded with `clean_up_tokenization_spaces=True`, stray spaces caused by dropped tokens are normalized, and final statistics (`original_tokens`, `compressed_tokens`, `compression_ratio`, `reduction_percentage`, `processing_time_seconds`) are computed from the reconstructed output.
+6. **Text Reconstruction & Metrics (`compression/compressor.py` & `utils/metrics.py`)**
+   Selected token IDs are decoded with `clean_up_tokenization_spaces=False`, stray spacing around punctuation is normalized, and all statistics are computed from the final reconstructed text.
+
+## Future Work
+
+- Leave-one-out and attention-based token importance scoring (not implemented in this version)
+- Query-aware compression and dynamic threshold selection

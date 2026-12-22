@@ -18,6 +18,9 @@ class CompressionMetrics:
     target_compression_ratio: float
     reduction_percentage: float
     processing_time_seconds: float
+    mode: str = "sentence_aware"
+    protected_token_count: int = 0
+    iterations_run: int = 1
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert metrics to a plain dictionary."""
@@ -31,6 +34,9 @@ def compute_compression_metrics(
     compressed_tokens: int,
     target_compression_ratio: float,
     processing_time_seconds: float,
+    mode: str = "sentence_aware",
+    protected_token_count: int = 0,
+    iterations_run: int = 1,
 ) -> Dict[str, Any]:
     """
     Compute internally consistent compression statistics.
@@ -53,5 +59,8 @@ def compute_compression_metrics(
         target_compression_ratio=target_compression_ratio,
         reduction_percentage=round(reduction_pct, 2),
         processing_time_seconds=round(processing_time_seconds, 4),
+        mode=mode,
+        protected_token_count=protected_token_count,
+        iterations_run=iterations_run,
     )
     return metrics.to_dict()
