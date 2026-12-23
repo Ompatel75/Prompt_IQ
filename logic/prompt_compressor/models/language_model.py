@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Dict, List, Optional, Tuple
 
 import torch
@@ -125,3 +126,88 @@ class LanguageModelManager:
                     break
 
         return log_probs
+
+    def get_segment_log_probs(
+        self,
+        prefix_token_ids: List[int],
+        segment_token_ids: List[int],
+        stride: int = 512,
+    ) -> List[Optional[float]]:
+        """
+        Compute conditioned log-probabilities for a segment given an already-compressed
+        prefix, implementing LLMLingua Eq. (5):
+
+            p(s_{j,i} | s_{j,<i}, \\tilde{s}_{<j})
+
+        Args:
+            prefix_token_ids: Already-retained token IDs from earlier segments (\\tilde{s}_{<j}).
+            segment_token_ids: Original token IDs of the current segment (s_j).
+            stride: Step size if the segment alone exceeds the model context window.
+
+        Returns:
+            List of log-probabilities (in nats), aligned 1:1 with `segment_token_ids`.
+            When `prefix_token_ids` is empty, index 0 is None.
+        """
+        seg_len = len(segment_token_ids)
+        if seg_len == 0:
+            return []
+
+        if not prefix_token_ids:
+            return self.get_token_log_probs(segment_token_ids, stride=stride)
+
+        max_len = self.max_context_length
+        # Keep as much of the most-recent compressed prefix as fits with the segment.
+        available_prefix = max_len - seg_len
+        if available_prefix >= 1:
+            used_prefix = prefix_token_ids[-available_prefix:]
+            prefix_len = len(used_prefix)
+            combined = used_prefix + segment_token_ids
+            all_log_probs = self.get_token_log_probs(combined, stride=stride)
+            return all_log_probs[prefix_len:]
+
+        # Fallback when segment itself fills or exceeds the context window:
+        # keep a small overlap tail from the prefix and run sliding window.
+        overlap_prefix = prefix_token_ids[-min(len(prefix_token_ids), max_len // 4):]
+        prefix_len = len(overlap_prefix)
+        combined = overlap_prefix + segment_token_ids
+        all_log_probs = self.get_token_log_probs(combined, stride=stride)
+        return all_log_probs[prefix_len:]
+
+    def compute_perplexity(
+        self,
+        token_ids: List[int],
+        prefix_token_ids: Optional[List[int]] = None,
+        stride: int = 512,
+    ) -> float:
+        """
+        Compute sequence perplexity via the small LM M_s (used by LLMLingua Algorithm 1):
+
+            PPL(x) = exp( -(1 / N) * sum_{i} log P(t_i | context) )
+
+        Args:
+            token_ids: Token IDs whose perplexity should be measured.
+            prefix_token_ids: Optional prior context token IDs.
+            stride: Sliding-window stride for sequences longer than context window.
+
+        Returns:
+            Perplexity value (>= 1.0). Returns 1.0 for empty or single-token sequences
+            with no prior context.
+        """
+        if not token_ids:
+            return 1.0
+
+        if prefix_token_ids:
+            log_probs = self.get_segment_log_probs(
+                prefix_token_ids=prefix_token_ids,
+                segment_token_ids=token_ids,
+                stride=stride,
+            )
+        else:
+            log_probs = self.get_token_log_probs(token_ids, stride=stride)
+
+        valid_nll = [-lp for lp in log_probs if lp is not None]
+        if not valid_nll:
+            return 1.0
+
+        mean_nll = sum(valid_nll) / len(valid_nll)
+        return math.exp(min(mean_nll, 50.0))

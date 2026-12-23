@@ -1,8 +1,6 @@
-# Prompt Compression Engine (LLMLingua-Inspired)
+# Prompt Compression Engine (LLMLingua)
 
-A standalone, token-level prompt compression engine written in Python using PyTorch and Hugging Face Transformers (GPT-2 Small).
-
-> **Disclaimer:** This is an initial experimental implementation inspired by the LLMLingua paper, not a claim of reproducing the full LLMLingua algorithm. It performs token-level importance scoring and selection rather than generative summarization. Leave-one-out and attention-based importance scoring are noted as **future work** and are not implemented here.
+A standalone, coarse-to-fine prompt compression engine implementing the **LLMLingua** framework ([Jiang et al., 2023 — arXiv:2310.05736v2](https://arxiv.org/abs/2310.05736v2)) in Python using PyTorch and Hugging Face Transformers (GPT-2 Small), enhanced with **atomic whole-word preservation** so characters are never removed from inside words.
 
 ## Project Structure
 
@@ -10,22 +8,25 @@ A standalone, token-level prompt compression engine written in Python using PyTo
 logic/
     prompt_compressor/
         models/
-            language_model.py   # Singleton/cached GPT-2 loader & log-prob inference
+            language_model.py     # Singleton GPT-2 loader, segment Eq.(5) log-probs & PPL
         tokenizer/
-            tokenization.py     # Hugging Face tokenizer wrapper & token counting
+            tokenization.py       # Hugging Face tokenizer wrapper & token counting
         scoring/
-            token_protection.py # Protected token & filler-word detection (BPE-aligned)
-            token_scorer.py     # Raw surprisal, windowed smoothing & importance scoring
+            token_protection.py   # Protected token & filler-word detection (BPE-aligned)
+            token_scorer.py       # Surprisal, PPL, windowed smoothing & segment scoring
         compression/
-            token_selector.py   # Protected-aware selection, filler penalty & subword repair
-            sentence_budget.py  # Sentence-level coarse-to-fine budget allocation
-            compressor.py       # PromptCompressor orchestration, iterative pass & reconstruction
+            word_units.py         # Atomic whole-word grouping over BPE subwords
+            budget_controller.py  # LLMLingua Algorithm 1 (Eq. 2, Eq. 3, Eq. 6)
+            itpc.py               # LLMLingua Algorithm 2 ITPC (Eq. 4-7, dynamic gamma_j)
+            token_selector.py     # Whole-word & threshold selection + filler penalty
+            sentence_budget.py    # Sentence-level budget allocator (`sentence_aware` mode)
+            compressor.py         # PromptCompressor orchestration & safe reconstruction
         utils/
-            metrics.py          # Compression statistics & timing
+            metrics.py            # Compression statistics & paper metadata
         tests/
-            test_compressor.py  # Unit tests
-        compressor.py           # Top-level re-export for prompt_compressor.compressor
-        main.py                 # Runnable CLI example
+            test_compressor.py    # Unit tests
+        compressor.py             # Top-level re-export for prompt_compressor.compressor
+        main.py                   # Runnable CLI example
         requirements.txt
         README.md
 ```
@@ -40,7 +41,7 @@ pip install -r prompt_compressor/requirements.txt
 
 ## Usage
 
-### Basic Usage
+### Default LLMLingua Mode (Unstructured or Auto-Detected Structured Prompts)
 
 ```python
 from prompt_compressor.compressor import PromptCompressor
@@ -48,122 +49,83 @@ from prompt_compressor.compressor import PromptCompressor
 compressor = PromptCompressor()
 result = compressor.compress(
     text="Your long prompt goes here...",
-    compression_ratio=0.5,
+    compression_ratio=0.5,  # paper's tau (fraction of tokens retained)
 )
 
 print(result["compressed_text"])
 print(result["original_tokens"], "->", result["compressed_tokens"])
-print("Ratio:", result["compression_ratio"])
-print("Mode:", result["mode"])
+print("Ratio (tau):", result["compression_ratio"])
+print("Mode:", result["mode"])                      # "llmlingua"
 print("Protected kept:", result["protected_token_count"])
-print("Iterations run:", result["iterations_run"])
+print("Details:", result["algorithm_details"])      # Budget Controller + ITPC stats
 ```
 
-### Advanced Parameters
+### Structured ICL / CoT Prompts (Exact Algorithm 1 + Algorithm 2)
+
+You can pass `instruction`, `demonstrations`, and `question` explicitly — or use headers like `Instruction:`, `Demonstration 1:`, `Q: ...`, `Question:` for automatic parsing:
 
 ```python
-# Compare sentence-aware (default) vs flat global selection
-res_sa = compressor.compress(
-    text="...",
+result = compressor.compress(
+    instruction="Follow the given examples and answer the question.",
+    demonstrations=[
+        "Q: ... step by step ... The answer is 52.",
+        "Q: ... step by step ... The answer is 115.",
+    ],
+    question="Q: Toula bought 3 dozen donuts at $68 per dozen...",
     compression_ratio=0.5,
-    mode="sentence_aware",       # default: allocates per-sentence budgets
-)
-res_flat = compressor.compress(
-    text="...",
-    compression_ratio=0.5,
-    mode="flat",                 # legacy global token ranking
-)
-
-# Toggle windowed/smoothed surprisal scoring (default: True, window_size=3)
-res_raw = compressor.compress(
-    text="...",
-    compression_ratio=0.5,
-    use_windowed_scoring=False,  # rank using raw per-token surprisal
-)
-
-# Optional iterative refinement pass (default: False)
-res_iter = compressor.compress(
-    text="...",
-    compression_ratio=0.5,
-    iterative=True,              # re-tokenize & re-score between progressive passes
-    max_iterations=3,            # upper bound on passes (converges early if done)
+    granular_control_k=2.0,  # paper Section 5.1 default
+    tau_ins=0.85,            # paper Section 5.1 default
+    tau_que=0.90,            # paper Section 5.1 default
+    segment_size=100,        # paper Section 5.1 default
 )
 ```
 
-### Parameters Reference
+### Alternative Modes & Parameters
 
 | Parameter | Default | Description |
 | :--- | :--- | :--- |
-| `text` | required | Input prompt string to compress. |
-| `compression_ratio` | `0.5` | Target fraction of original tokens to keep, in `(0.0, 1.0]`. |
-| `mode` | `"sentence_aware"` | `"sentence_aware"` allocates budgets per sentence; `"flat"` ranks tokens globally. |
-| `use_windowed_scoring` | `True` | Smooths each token's raw surprisal over a centered neighbor window before ranking. |
-| `window_size` | `3` | Number of tokens in the smoothing window (must be `>= 1`). |
-| `iterative` | `False` | Runs progressive compression passes, re-scoring conditional probabilities on the reduced text after each pass. |
+| `text` | `""` | Input prompt text (or omit when passing explicit components). |
+| `compression_ratio` | `0.5` | Target retention rate $\tau \in (0.0, 1.0]$. |
+| `mode` | `"llmlingua"` | `"llmlingua"` (Algorithm 1 + 2), `"sentence_aware"`, or `"flat"`. |
+| `use_windowed_scoring` | `True` | Smooths raw surprisal over a centered neighbor window before ranking. |
+| `window_size` | `3` | Size of the smoothing window (`>= 1`). |
+| `iterative` | `False` | Extra progressive re-scoring refinement passes. |
 | `max_iterations` | `3` | Maximum passes when `iterative=True`. |
+| `granular_control_k` | `2.0` | Paper Budget Controller coefficient $k$. |
+| `tau_ins` | `0.85` | Default instruction retention rate $\tau_{\text{ins}}$. |
+| `tau_que` | `0.90` | Default question retention rate $\tau_{\text{que}}$. |
+| `segment_size` | `100` | ITPC segment size (snapped to whole-word boundaries). |
 
-### Result Dictionary Keys
+## How It Matches the LLMLingua Paper (+ Whole-Word Integrity Fix)
 
-- `original_text`, `compressed_text`
-- `original_tokens`, `compressed_tokens`
-- `compression_ratio` (achieved ratio `compressed_tokens / original_tokens`)
-- `target_compression_ratio` (requested ratio)
-- `reduction_percentage`
-- `processing_time_seconds`
-- `mode` (`"sentence_aware"` or `"flat"`)
-- `protected_token_count` (number of tokens force-kept in the compressed output)
-- `iterations_run` (`1` when non-iterative)
+1. **Algorithm 1 — Budget Controller (`compression/budget_controller.py`)**
+   - Splits prompt into $x = (x^{\text{ins}}, x^{\text{dems}}, x^{\text{que}})$ (explicit or auto-parsed).
+   - Derives the demonstration compression rate using **Equation (2)**:
+     $$\tau_{\text{dems}} = \frac{\tau L - (\tau_{\text{ins}} L_{\text{ins}} + \tau_{\text{que}} L_{\text{que}})}{L_{\text{dems}}}$$
+   - Scores each demonstration's perplexity via GPT-2 Small, ranks in descending PPL order, and selects demonstrations up to $k \cdot \tau_{\text{dems}} L_{\text{dems}}$.
+   - Reallocates remaining budget to instruction and question via **Equation (3)**:
+     $$\Delta\tau = \frac{k \cdot \tau_{\text{dems}} L_{\text{dems}} - \tilde{L}_{\mathcal{D}}}{L_{\text{ins}} + L_{\text{que}}}$$
+   - Assigns effective ITPC rates per component (**Equation (6)**), reconciled so the final token count closely tracks $\tau L$.
 
-### Run the Example Script
+2. **Algorithm 2 — Iterative Token-level Prompt Compression (`compression/itpc.py`)**
+   - Partitions $x'$ into segments $\mathcal{S} = \{s_1, \dots, s_m\}$ (`segment_size=100`, snapped to whole-word boundaries).
+   - Estimates each segment's conditional probabilities conditioned on the **already-compressed prefix** $\tilde{s}_{<j}$ (**Equation (5)**):
+     $$p(s_{j,i} \mid s_{j,<i}, \tilde{s}_{<j})$$
+   - Calculates a dynamic perplexity threshold $\gamma_j$ per segment from its PPL distribution and target rate $\tau_{s_j}$, retaining units satisfying $\text{PPL}(u) > \gamma_j$ (**Equation (7)**).
+
+3. **Atomic Whole-Word Preservation (`compression/word_units.py`)**
+   - Standard BPE subword dropping can truncate words mid-word (e.g. `microservice` $\to$ `micro`, `backpropagation` $\to$ `backprop`, `highlighter` $\to$ `highl`, `I/O` $\to$ `I`).
+   - All subword tokens belonging to the same word, contraction, hyphenated compound, slash acronym (`I/O`, `CI/CD`), code identifier, currency/unit value (`$10`, `50%`), or backtick span are grouped into an atomic `WordUnit` that is either **kept whole or dropped whole**.
+   - Protected tokens (negations, numbers/units/dates, proper nouns/acronyms, code identifiers, discourse connectors) are force-kept, and filler words (`very`, `basically`, `just`, `actually`, `really`, `quite`) are dropped first.
+   - Safe reconstruction inserts a space whenever a dropped newline/whitespace token would otherwise glue two adjacent words together (preventing `students?The`).
+
+## Run Example & Tests
 
 From `logic/`:
 
 ```bash
 python prompt_compressor/main.py
-```
-
-### Run Unit Tests
-
-From `logic/`:
-
-```bash
 pytest prompt_compressor/tests -v
 ```
 
-## How Token Scoring and Selection Work
-
-1. **Tokenization (`tokenizer/tokenization.py`)**
-   Input text is converted into GPT-2 BPE token IDs and token strings without adding extra special tokens, establishing the original token count.
-
-2. **Protected Token & Filler Detection (`scoring/token_protection.py`)**
-   Because GPT-2 BPE splits identifiers, contractions, numbers, and dates across multiple subwords, detection operates on exact character offsets of the decoded token pieces and maps matches back to a token-aligned boolean mask:
-   - **Force-protected tokens** (never dropped regardless of surprisal rank):
-     - Negations: `not`, `n't` (and negated contractions), `never`, `no`
-     - Numbers, units, percentages, and dates (e.g. `2026-12-22`, `50%`, `250ms`)
-     - Named entities / capitalized proper nouns and ALL-CAPS acronyms (lightweight heuristic)
-     - Code identifiers: backtick spans, `snake_case`, `camelCase`, `PascalCase`, dotted names, and function calls
-     - Essential discourse connectors: `because`, `therefore`, `however`, `but`, `although`, `since`, `unless`
-   - **Filler/hedge words** (`very`, `basically`, `just`, `actually`, `really`, `quite`) are flagged and heavily penalized so they are dropped first whenever budget is tight.
-
-3. **Token-Level Surprisal & Windowed Smoothing (`models/language_model.py` & `scoring/token_scorer.py`)**
-   GPT-2 Small is loaded once (cached per model/device, auto-detecting CUDA or CPU) and run in `torch.inference_mode()`. For each token $t_i$ ($i \ge 1$), the engine computes surprisal:
-   $$S(t_i) = -\log P(t_i \mid t_0, \dots, t_{i-1})$$
-   Long prompts exceeding GPT-2's 1024-token context window are scored with an overlapping sliding window. Raw `surprisal` is always preserved on each `TokenScore`. When `use_windowed_scoring=True` (default), each token's score is averaged with a centered window of neighbors (`window_size=3`) before computing `importance_score`, reducing isolated single-token spikes. First token ($t_0$) uses the sequence mean baseline, and pure whitespace/filler tokens are down-weighted.
-
-4. **Sentence-Aware Budget Allocation (`compression/sentence_budget.py`)**
-   In **flat** mode, global token ranking can starve an important sentence while leaving noisy fragments in a redundant one. In **sentence-aware** mode (default):
-   - Tokens are split into sentences (avoiding false splits inside decimals like `3.14` or dotted names like `os.path`).
-   - Each sentence receives a coarse importance score from the mean raw surprisal of its non-filler tokens.
-   - High-importance sentences get a larger token budget (compressed less aggressively), while repetitive/low-information sentences get a smaller budget, normalized via water-filling and largest-remainder rounding so the global target token budget is respected.
-   - Fine-grained selection (`TokenSelector`) then runs inside each sentence's own budget.
-
-5. **Token Selection & Optional Iterative Pass (`compression/token_selector.py` & `compression/compressor.py`)**
-   Protected tokens are force-included first, remaining budget is filled with the highest-priority unprotected tokens (with filler words penalized last), and an orphan-subword repair pass prevents keeping broken BPE tails without dropping protected tokens. When `iterative=True`, compression runs in up to `max_iterations` progressive passes, re-tokenizing and re-scoring the reduced text after each pass so conditional probabilities reflect the remaining context.
-
-6. **Text Reconstruction & Metrics (`compression/compressor.py` & `utils/metrics.py`)**
-   Selected token IDs are decoded with `clean_up_tokenization_spaces=False`, stray spacing around punctuation is normalized, and all statistics are computed from the final reconstructed text.
-
-## Future Work
-
-- Leave-one-out and attention-based token importance scoring (not implemented in this version)
-- Query-aware compression and dynamic threshold selection
+> **Note:** Distribution alignment (Section 4.3 of the paper — instruction-tuning the small LM on target LLM outputs such as Alpaca) is not run locally because this engine uses off-the-shelf pre-trained GPT-2 Small with zero training. Leave-one-out and attention-based scoring are also noted as future work.

@@ -56,8 +56,8 @@ CODE_PATTERNS = (
     re.compile(r"\b[a-zA-Z_][a-zA-Z0-9_]*(?=\()"),  # function_call( (no space before paren)
 )
 
-# Multi-letter uppercase acronyms (TLS, API, SQL, CPU, etc.)
-ACRONYM_PATTERN = re.compile(r"\b[A-Z]{2,}\b")
+# Multi-letter uppercase acronyms (TLS, API, SQL, CPU) and slash acronyms (I/O, CI/CD, R/W).
+ACRONYM_PATTERN = re.compile(r"\b(?:[A-Z]{2,}|[A-Z]+/[A-Z]+)\b")
 
 # Filler / hedge words that should be dropped first when budget is tight.
 FILLER_WORDS: Set[str] = {
