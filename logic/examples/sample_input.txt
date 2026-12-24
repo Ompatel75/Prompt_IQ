@@ -1,0 +1,23 @@
+You are a senior distributed systems engineer helping a backend engineering team investigate intermittent tail latency spikes in a high-throughput Python microservice deployed on Kubernetes.
+
+The service currently processes approximately 1,250 requests per second with a p99 latency SLA of 180 ms, but during peak traffic windows the p99 latency regularly climbs above 950 ms and occasionally triggers HTTP 504 gateway timeouts.
+
+Please carefully review the following architecture notes and constraints before proposing your recommendations:
+
+1. Do not disable TLS certificate verification under any circumstances, and keep all database connection pool limits strictly below 100 total connections per pod.
+2. Check our internal runbook at https://docs.example.com/runbooks/latency-spikes for recent incident history and rollout guardrails.
+3. Inspect the request handler implementation below for blocking calls inside the async event loop:
+
+```python
+async def fetch_user_profile(user_id: str) -> dict:
+    cache_key = f"profile:{user_id}"
+    cached = await redis_client.get(cache_key)
+    if cached is not None:
+        return json.loads(cached)
+    return await db_client.fetch_user(user_id)
+```
+
+4. Make sure any retry strategy uses exponential backoff with jitter, caps retries at 3 attempts, and preserves idempotency using `Idempotency-Key` headers.
+5. Note that the database failover cutover is scheduled for 2026-12-30, so avoid introducing risky schema migrations before that date.
+
+Based on these constraints, what concrete, prioritized steps should the team take first to stabilize p99 latency without violating the SLA or operational guardrails?

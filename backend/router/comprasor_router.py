@@ -18,6 +18,10 @@ def root() -> dict[str, str]:
         "docs": "/docs",
         "health": "/health",
         "compress": "/compress (POST)",
+        "ai_providers": "/ai/providers (GET)",
+        "ai_chat": "/ai/chat (POST)",
+        "ai_generate": "/ai/generate (POST)",
+        "ai_compress_and_generate": "/ai/compress-and-generate (POST)",
     }
 
 

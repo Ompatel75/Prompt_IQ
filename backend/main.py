@@ -13,15 +13,18 @@ from backend.services.compressor_service import get_compressor
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    """Preload GPT-2 Small once when the FastAPI server starts."""
+    """Preload the prompt compressor once when the FastAPI server starts."""
     get_compressor()
     yield
 
 
 app = FastAPI(
     title="Prompt Compandor API",
-    description="Token-level prompt compression API powered by GPT-2 Small.",
-    version="0.1.0",
+    description=(
+        "Prompt compression and multi-provider AI chat API "
+        "(OpenAI, Gemini, Claude, Grok/xAI, and Groq)."
+    ),
+    version="0.2.0",
     lifespan=lifespan,
 )
 
