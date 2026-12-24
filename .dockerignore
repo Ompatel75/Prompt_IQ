@@ -1,0 +1,26 @@
+# Git and IDE metadata
+.git
+.gitignore
+.vscode
+
+# Local virtual environments and caches
+.venv
+venv
+env
+__pycache__
+*.py[cod]
+*$py.class
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.cache
+
+# Secrets (loaded at runtime via env_file)
+.env
+.env.*
+!.env.example
+
+# Misc
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,49 @@
+services:
+  prompt-compandor:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      # For NVIDIA GPU builds inside Docker (WSL2 + NVIDIA Container Toolkit), override:
+      # args:
+      #   TORCH_INDEX_URL: https://download.pytorch.org/whl/cu124
+    container_name: prompt-compandor
+    ports:
+      - "${PORT:-8000}:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8000"
+      HF_HOME: /root/.cache/huggingface
+      TIKTOKEN_CACHE_DIR: /root/.cache/tiktoken
+    volumes:
+      # Persist downloaded Hugging Face and tiktoken caches across restarts/rebuilds
+      - hf_cache:/root/.cache/huggingface
+      - tiktoken_cache:/root/.cache/tiktoken
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      # Allow time for the one-time LLMLingua-2 model download on first startup
+      start_period: 180s
+    restart: unless-stopped
+    # Uncomment below to enable NVIDIA GPU passthrough (requires CUDA torch build arg above)
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+volumes:
+  hf_cache:
+  tiktoken_cache:
