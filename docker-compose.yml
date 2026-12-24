@@ -21,6 +21,8 @@ services:
       # Persist downloaded Hugging Face and tiktoken caches across restarts/rebuilds
       - hf_cache:/root/.cache/huggingface
       - tiktoken_cache:/root/.cache/tiktoken
+      # Persist SQLite authentication database
+      - auth_data:/app/backend/data
     healthcheck:
       test:
         [
@@ -47,3 +49,4 @@ services:
 volumes:
   hf_cache:
   tiktoken_cache:
+  auth_data:

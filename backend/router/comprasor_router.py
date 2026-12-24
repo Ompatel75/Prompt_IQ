@@ -22,6 +22,13 @@ def root() -> dict[str, str]:
         "ai_chat": "/ai/chat (POST)",
         "ai_generate": "/ai/generate (POST)",
         "ai_compress_and_generate": "/ai/compress-and-generate (POST)",
+        "auth_register": "/auth/register (POST)",
+        "auth_login": "/auth/login (POST)",
+        "auth_refresh": "/auth/refresh (POST)",
+        "auth_me": "/auth/me (GET)",
+        "auth_logout": "/auth/logout (POST)",
+        "auth_logout_all": "/auth/logout-all (POST)",
+        "auth_change_password": "/auth/change-password (POST)",
     }
 
 

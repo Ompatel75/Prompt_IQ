@@ -29,6 +29,12 @@ htmlcov/
 *.bin
 *.safetensors
 
+# Local SQLite databases
+*.db
+*.db-wal
+*.db-shm
+backend/data/
+
 # Logs and OS files
 *.log
 .DS_Store
