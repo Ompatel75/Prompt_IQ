@@ -15,6 +15,7 @@ from backend.auth import init_auth_db, router as auth_router
 from backend.middleware import LenientJSONControlCharMiddleware
 from backend.router.ai_router import router as ai_router
 from backend.router.comprasor_router import router as compressor_router
+from backend.router.file_router import router as file_router
 from backend.services.compressor_service import get_compressor
 
 
@@ -40,3 +41,4 @@ app.add_middleware(LenientJSONControlCharMiddleware)
 app.include_router(auth_router)
 app.include_router(compressor_router)
 app.include_router(ai_router)
+app.include_router(file_router)
