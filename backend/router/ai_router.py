@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, status
 
 from backend.schema.ai_schema import (
     AIGenerateRequest,
@@ -49,7 +49,12 @@ def chat_with_compressed_prompt(payload: ChatRequest) -> ChatResponse:
             protected_phrases=payload.protected_phrases or None,
         )
     except (ValueError, TypeError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
 
     compressed_text = compressed["compressed_text"]
     tokens_saved = compressed["original_tokens"] - compressed["compressed_tokens"]
@@ -147,7 +152,12 @@ def compress_and_generate(
             protected_phrases=payload.protected_phrases or None,
         )
     except (ValueError, TypeError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
 
     compressed_text = compressed["compressed_text"]
 

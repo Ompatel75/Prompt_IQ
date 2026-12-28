@@ -4,9 +4,21 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 ProviderName = Literal["openai", "gemini", "claude", "grok", "groq"]
+
+
+def _normalize_optional_strings(data: Any, fields: tuple[str, ...]) -> Any:
+    """Convert blank optional string fields ('') to None so optional fields don't 422."""
+    if not isinstance(data, dict):
+        return data
+    updated = dict(data)
+    for field in fields:
+        value = updated.get(field)
+        if isinstance(value, str) and not value.strip():
+            updated[field] = None
+    return updated
 
 
 class ChatMessage(BaseModel):
@@ -61,6 +73,16 @@ class AIGenerateRequest(BaseModel):
     temperature: float = Field(default=0.7, ge=0.0, le=2.0)
     max_tokens: int = Field(default=512, ge=1, le=8192)
 
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_inputs(cls, data: Any) -> Any:
+        data = _normalize_optional_strings(
+            data, ("provider", "model", "system_prompt", "base_url", "api_key")
+        )
+        if isinstance(data, dict) and "prompt" not in data and "text" in data:
+            data = {**data, "prompt": data["text"]}
+        return data
+
 
 class AIGenerateResponse(BaseModel):
     """Response from the external AI provider."""
@@ -78,9 +100,9 @@ class CompressAndGenerateRequest(BaseModel):
     text: str = Field(..., min_length=1, description="Original long prompt text.")
     compression_ratio: float = Field(
         default=0.5,
-        gt=0.0,
-        le=1.0,
-        description="Target fraction of tokens to retain (LLMLingua-2 supports 0.1 to 0.9).",
+        ge=0.1,
+        le=0.9,
+        description="Target fraction of tokens to retain in [0.1, 0.9].",
     )
     provider: Optional[ProviderName] = Field(
         default=None,
@@ -99,6 +121,16 @@ class CompressAndGenerateRequest(BaseModel):
     preserve_code: bool = Field(default=True)
     preserve_urls: bool = Field(default=True)
     protected_phrases: List[str] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_inputs(cls, data: Any) -> Any:
+        data = _normalize_optional_strings(
+            data, ("provider", "model", "system_prompt", "base_url", "api_key")
+        )
+        if isinstance(data, dict) and "text" not in data and "prompt" in data:
+            data = {**data, "text": data["prompt"]}
+        return data
 
 
 class CompressAndGenerateResponse(BaseModel):
@@ -128,9 +160,9 @@ class ChatRequest(BaseModel):
     prompt: str = Field(..., min_length=1, description="User prompt to compress (and optionally send to AI).")
     compression_ratio: float = Field(
         default=0.5,
-        gt=0.0,
-        le=1.0,
-        description="Target fraction of tokens to retain (LLMLingua-2 supports 0.1 to 0.9).",
+        ge=0.1,
+        le=0.9,
+        description="Target fraction of tokens to retain in [0.1, 0.9].",
     )
     api_key: Optional[str] = Field(
         default=None,
@@ -173,6 +205,16 @@ class ChatRequest(BaseModel):
         default_factory=list,
         description="Optional exact phrases/identifiers to preserve during compression.",
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_inputs(cls, data: Any) -> Any:
+        data = _normalize_optional_strings(
+            data, ("provider", "model", "system_prompt", "base_url", "api_key")
+        )
+        if isinstance(data, dict) and "prompt" not in data and "text" in data:
+            data = {**data, "prompt": data["text"]}
+        return data
 
 
 class ChatResponse(BaseModel):

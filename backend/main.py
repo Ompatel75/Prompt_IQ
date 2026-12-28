@@ -6,7 +6,13 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from backend.env_loader import load_env_file
+
+# Load local .env before importing/initializing settings that read os.environ.
+load_env_file()
+
 from backend.auth import init_auth_db, router as auth_router
+from backend.middleware import LenientJSONControlCharMiddleware
 from backend.router.ai_router import router as ai_router
 from backend.router.comprasor_router import router as compressor_router
 from backend.services.compressor_service import get_compressor
@@ -30,6 +36,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(LenientJSONControlCharMiddleware)
 app.include_router(auth_router)
 app.include_router(compressor_router)
 app.include_router(ai_router)

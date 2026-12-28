@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from fastapi import HTTPException
 
+from backend.env_loader import is_placeholder_value
 from backend.schema.ai_schema import ChatMessage
 
 PROVIDER_CONFIG: Dict[str, Dict[str, Any]] = {
@@ -100,11 +101,11 @@ def detect_provider_from_key(api_key: Optional[str]) -> Optional[str]:
 
 
 def _get_env_api_key(provider: str) -> Optional[str]:
-    """Look up an environment variable API key for the given provider."""
+    """Look up an environment variable API key, ignoring unedited placeholders."""
     cfg = PROVIDER_CONFIG[provider]
     for env_var in cfg["env_vars"]:
         value = os.getenv(env_var)
-        if value and value.strip():
+        if value and not is_placeholder_value(value):
             return value.strip()
     return None
 
@@ -190,7 +191,12 @@ def _post_json(
     req = urllib.request.Request(
         url=url,
         data=body,
-        headers={"Content-Type": "application/json", **headers},
+        headers={
+            "Content-Type": "application/json",
+            # Avoid Cloudflare 403 Error 1010 blocks on xAI Grok and Groq Cloud.
+            "User-Agent": "PromptCompandor/0.3",
+            **headers,
+        },
         method="POST",
     )
     try:
