@@ -13,7 +13,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 import tiktoken
 import torch
 
-from pdf_handler.segment import Segment
+from .segment import Segment
 
 DEFAULT_MODEL_NAME = "microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank"
 DEFAULT_ENCODING = "cl100k_base"

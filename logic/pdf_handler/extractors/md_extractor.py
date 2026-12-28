@@ -6,9 +6,9 @@ import re
 from pathlib import Path
 from typing import List, Set
 
-from pdf_handler.code_detector import _extract_fenced_blocks, split_text_into_segments
-from pdf_handler.extractors.base import BaseExtractor
-from pdf_handler.segment import Segment, SegmentType
+from ..code_detector import _extract_fenced_blocks, split_text_into_segments
+from ..segment import Segment, SegmentType
+from .base import BaseExtractor
 
 # Matches Markdown image links: ![alt](path) or ![alt](path "optional title")
 _IMAGE_LINK_RE = re.compile(r"!\[(?P<alt>[^\]]*)\]\((?P<target>[^)\n]+)\)")

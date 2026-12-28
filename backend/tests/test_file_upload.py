@@ -5,7 +5,6 @@ from __future__ import annotations
 import base64
 import io
 import os
-import sys
 from pathlib import Path
 from typing import Any, List
 from unittest.mock import MagicMock, patch
@@ -17,14 +16,10 @@ from PIL import Image
 from pptx import Presentation
 from pptx.util import Inches
 
-_LOGIC_DIR = str(Path(__file__).resolve().parent.parent.parent / "logic")
-if _LOGIC_DIR not in sys.path:
-    sys.path.insert(0, _LOGIC_DIR)
-
 from backend.auth.config import reset_auth_settings_cache
 from backend.auth.database import init_auth_db
 from backend.main import app
-from pdf_handler.compressor import SegmentCompressor
+from logic.pdf_handler.compressor import SegmentCompressor
 
 
 class _StubLLMLingua:

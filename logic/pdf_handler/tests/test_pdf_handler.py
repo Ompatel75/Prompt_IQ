@@ -1,4 +1,4 @@
-"""Unit and REAL integration tests for pdf_handler (no mocking of PyMuPDF/PPTX/LLMLingua-2 in integration tests)."""
+"""Unit and REAL integration tests for logic.pdf_handler (no mocking of PyMuPDF/PPTX/LLMLingua-2 in integration tests)."""
 
 from __future__ import annotations
 
@@ -12,10 +12,10 @@ from PIL import Image
 from pptx import Presentation
 from pptx.util import Inches
 
-from pdf_handler import ProcessedDocument, Segment, SegmentType, process_file
-from pdf_handler.code_detector import split_text_into_segments
-from pdf_handler.compressor import SegmentCompressor
-from pdf_handler.extractors import REGISTRY, get_extractor
+from logic.pdf_handler import ProcessedDocument, Segment, SegmentType, process_file
+from logic.pdf_handler.code_detector import split_text_into_segments
+from logic.pdf_handler.compressor import SegmentCompressor
+from logic.pdf_handler.extractors import REGISTRY, get_extractor
 
 
 class _StubLLMLingua:

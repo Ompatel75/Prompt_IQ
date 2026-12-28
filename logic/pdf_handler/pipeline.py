@@ -6,9 +6,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from pdf_handler.compressor import SegmentCompressor
-from pdf_handler.extractors import get_extractor
-from pdf_handler.segment import Segment, SegmentType
+from .compressor import SegmentCompressor
+from .extractors import get_extractor
+from .segment import Segment, SegmentType
 
 _default_compressor: Optional[SegmentCompressor] = None
 

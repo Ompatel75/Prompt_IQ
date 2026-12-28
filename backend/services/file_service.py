@@ -3,20 +3,15 @@
 from __future__ import annotations
 
 import base64
-import sys
 import tempfile
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 from fastapi import HTTPException, UploadFile, status
 
-_LOGIC_DIR = Path(__file__).resolve().parent.parent.parent / "logic"
-if str(_LOGIC_DIR) not in sys.path:
-    sys.path.insert(0, str(_LOGIC_DIR))
-
-from pdf_handler.compressor import SegmentCompressor
-from pdf_handler.extractors import get_extractor
-from pdf_handler.pipeline import process_file
+from logic.pdf_handler.compressor import SegmentCompressor
+from logic.pdf_handler.extractors import get_extractor
+from logic.pdf_handler.pipeline import process_file
 
 _MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB safety limit
 _segment_compressor: Optional[SegmentCompressor] = None
@@ -35,7 +30,7 @@ async def process_uploaded_file(
     compress_rate: float = 0.5,
 ) -> Dict[str, Any]:
     """
-    Validate an uploaded PDF/PPTX/Markdown file, run the shared `pdf_handler`
+    Validate an uploaded PDF/PPTX/Markdown file, run the shared `logic.pdf_handler`
     pipeline on a temporary file, and return compressed prose alongside
     untouched code blocks and base64-encoded raw image bytes.
     """

@@ -19,7 +19,7 @@ from __future__ import annotations
 import re
 from typing import List, Optional, Tuple
 
-from pdf_handler.segment import Segment, SegmentType
+from .segment import Segment, SegmentType
 
 _FENCE_OPEN_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})[ \t]*([\w+#.-]*)[ \t]*$")
 _PARAGRAPH_SPLIT_RE = re.compile(r"(?:\r?\n)[ \t]*(?:\r?\n)+")

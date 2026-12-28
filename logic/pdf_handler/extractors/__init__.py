@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import List
 
-from pdf_handler.extractors.base import BaseExtractor
-from pdf_handler.extractors.md_extractor import MarkdownExtractor
-from pdf_handler.extractors.pdf_extractor import PDFExtractor
-from pdf_handler.extractors.pptx_extractor import PPTXExtractor
+from .base import BaseExtractor
+from .md_extractor import MarkdownExtractor
+from .pdf_extractor import PDFExtractor
+from .pptx_extractor import PPTXExtractor
 
 REGISTRY: List[BaseExtractor] = [
     PDFExtractor(),

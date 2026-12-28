@@ -8,9 +8,9 @@ from typing import List, Set
 
 import fitz
 
-from pdf_handler.code_detector import split_text_into_segments
-from pdf_handler.extractors.base import BaseExtractor
-from pdf_handler.segment import Segment, SegmentType
+from ..code_detector import split_text_into_segments
+from ..segment import Segment, SegmentType
+from .base import BaseExtractor
 
 logger = logging.getLogger(__name__)
 
