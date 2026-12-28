@@ -10,7 +10,7 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-_DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "auth.db"
+_DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "app.db"
 _MIN_SECRET_LENGTH = 32
 
 
@@ -56,7 +56,14 @@ def get_auth_settings() -> AuthSettings:
     global _cached_settings
     if _cached_settings is None:
         db_env = os.getenv("AUTH_DB_PATH", "").strip()
-        db_path = Path(db_env) if db_env else _DEFAULT_DB_PATH
+        if db_env:
+            db_path = Path(db_env)
+        else:
+            url_env = os.getenv("DATABASE_URL", "").strip()
+            if url_env.startswith("sqlite:///"):
+                db_path = Path(url_env[len("sqlite:///") :])
+            else:
+                db_path = _DEFAULT_DB_PATH
 
         _cached_settings = AuthSettings(
             jwt_secret_key=_resolve_secret_key(),

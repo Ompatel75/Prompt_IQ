@@ -11,7 +11,8 @@ from backend.env_loader import load_env_file
 # Load local .env before importing/initializing settings that read os.environ.
 load_env_file()
 
-from backend.auth import init_auth_db, router as auth_router
+from backend.auth import router as auth_router
+from backend.db import init_db
 from backend.middleware import LenientJSONControlCharMiddleware
 from backend.router.ai_router import router as ai_router
 from backend.router.comprasor_router import router as compressor_router
@@ -21,8 +22,8 @@ from backend.services.compressor_service import get_compressor
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    """Initialize auth SQLite DB and preload the prompt compressor on startup."""
-    init_auth_db()
+    """Initialize the unified database (auth + documents) and preload compressor."""
+    init_db()
     get_compressor()
     yield
 

@@ -22,6 +22,7 @@ def client(tmp_path: Path):
     db_path = tmp_path / "test_auth.db"
     env_vars = {
         "JWT_SECRET_KEY": _TEST_SECRET,
+        "DATABASE_URL": f"sqlite:///{db_path.as_posix()}",
         "AUTH_DB_PATH": str(db_path),
         "BCRYPT_ROUNDS": "10",
         "MAX_FAILED_LOGIN_ATTEMPTS": "5",

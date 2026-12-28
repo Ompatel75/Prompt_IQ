@@ -9,6 +9,7 @@ from typing import Any, Dict, Optional
 
 from fastapi import HTTPException, UploadFile, status
 
+from backend.db import get_session, init_db, save_processed_document
 from logic.pdf_handler.compressor import SegmentCompressor
 from logic.pdf_handler.extractors import get_extractor
 from logic.pdf_handler.pipeline import process_file
@@ -74,6 +75,17 @@ async def process_uploaded_file(
             compress_rate=compress_rate,
             compressor=get_segment_compressor(),
         )
+        init_db()
+        db_session = get_session()
+        try:
+            saved_doc = save_processed_document(
+                doc,
+                db_session,
+                filename_override=filename,
+            )
+            document_id: Optional[int] = saved_doc.id
+        finally:
+            db_session.close()
     except (ValueError, TypeError) as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -116,6 +128,7 @@ async def process_uploaded_file(
     ]
 
     return {
+        "document_id": document_id,
         "filename": filename,
         "compressed_text": doc.render_text(),
         "original_tokens": report["original_tokens"],

@@ -1,4 +1,4 @@
-"""SQLite connection management and authentication schema initialization."""
+"""SQLite connection helper pointing at the unified backend database."""
 
 from __future__ import annotations
 
@@ -8,57 +8,7 @@ from pathlib import Path
 from typing import Iterator
 
 from backend.auth.config import get_auth_settings
-
-_SCHEMA_SQL = """
-CREATE TABLE IF NOT EXISTS users (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    email TEXT NOT NULL UNIQUE COLLATE NOCASE,
-    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
-    password_hash TEXT NOT NULL,
-    is_active INTEGER NOT NULL DEFAULT 1,
-    token_version INTEGER NOT NULL DEFAULT 0,
-    failed_login_attempts INTEGER NOT NULL DEFAULT 0,
-    locked_until TEXT,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    last_login_at TEXT
-);
-
-CREATE TABLE IF NOT EXISTS refresh_tokens (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id INTEGER NOT NULL,
-    jti TEXT NOT NULL UNIQUE,
-    token_hash TEXT NOT NULL UNIQUE,
-    expires_at TEXT NOT NULL,
-    revoked INTEGER NOT NULL DEFAULT 0,
-    replaced_by_jti TEXT,
-    created_at TEXT NOT NULL,
-    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
-);
-
-CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user_id
-    ON refresh_tokens (user_id);
-
-CREATE TABLE IF NOT EXISTS revoked_access_tokens (
-    jti TEXT PRIMARY KEY,
-    expires_at TEXT NOT NULL,
-    revoked_at TEXT NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_revoked_access_tokens_expires_at
-    ON revoked_access_tokens (expires_at);
-
-CREATE TABLE IF NOT EXISTS login_attempts (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    ip_address TEXT NOT NULL,
-    email TEXT NOT NULL,
-    succeeded INTEGER NOT NULL,
-    attempted_at TEXT NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_login_attempts_ip_time
-    ON login_attempts (ip_address, attempted_at);
-"""
+from backend.db.engine import init_db
 
 
 def _open_connection(db_path: Path) -> sqlite3.Connection:
@@ -89,8 +39,7 @@ def get_db_connection(db_path: Path | None = None) -> Iterator[sqlite3.Connectio
 
 
 def init_auth_db(db_path: Path | None = None) -> Path:
-    """Create auth tables and indexes if they do not already exist."""
+    """Initialize all unified backend tables (auth + documents) in the same database."""
     resolved_path = db_path or get_auth_settings().sqlite_db_path
-    with get_db_connection(resolved_path) as conn:
-        conn.executescript(_SCHEMA_SQL)
+    init_db(db_url=f"sqlite:///{resolved_path.as_posix()}")
     return resolved_path

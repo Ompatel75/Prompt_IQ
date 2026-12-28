@@ -63,6 +63,7 @@ def client(tmp_path: Path):
     adapter = _build_mock_adapter()
     env_override = {
         "JWT_SECRET_KEY": "component-test-secret-key-at-least-32-chars-0123456789",
+        "DATABASE_URL": f"sqlite:///{db_path.as_posix()}",
         "AUTH_DB_PATH": str(db_path),
         "BCRYPT_ROUNDS": "10",
         "OPENAI_API_KEY": "",

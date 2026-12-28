@@ -50,6 +50,7 @@ def client(tmp_path: Path):
 
     env_override = {
         "JWT_SECRET_KEY": "file-upload-test-secret-key-at-least-32-chars-012345",
+        "DATABASE_URL": f"sqlite:///{db_path.as_posix()}",
         "AUTH_DB_PATH": str(db_path),
         "BCRYPT_ROUNDS": "10",
     }
@@ -86,6 +87,7 @@ def test_upload_pdf_preserves_code_and_returns_raw_image_base64(client: TestClie
     )
     assert res.status_code == 200, res.text
     body = res.json()
+    assert isinstance(body["document_id"], int)
     assert body["filename"] == "report.pdf"
     assert body["compressed_tokens"] < body["original_tokens"]
     assert body["untouched_code_segments"] == 1

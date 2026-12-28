@@ -34,6 +34,7 @@ class ExtractedCodeBlockInfo(BaseModel):
 class FileCompressResponse(BaseModel):
     """Response returned by POST /files/compress."""
 
+    document_id: Optional[int] = None
     filename: str
     compressed_text: str
     original_tokens: int
