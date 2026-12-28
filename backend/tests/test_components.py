@@ -154,10 +154,10 @@ def test_compress_endpoint_with_sample_input_and_aliases(client: TestClient) -> 
     assert client.post("/compress", json={"text": "", "compression_ratio": 0.5}).status_code == 422
 
 
-def test_json_middleware_handles_raw_control_chars_and_explains_unescaped_quotes(
+def test_json_middleware_repairs_control_chars_and_unescaped_quotes(
     client: TestClient,
 ) -> None:
-    # Raw newlines & tabs inside JSON string succeed
+    # 1. Raw newlines & tabs inside JSON string succeed
     raw_nl = (
         '{"text": "Line one\n\nLine two\twith tab\n'
         'This prompt is long enough to run through LLMLingua compression cleanly.", '
@@ -167,13 +167,24 @@ def test_json_middleware_handles_raw_control_chars_and_explains_unescaped_quotes
     assert r_ok.status_code == 200
     assert "Line one\n\nLine two\twith tab" in r_ok.json()["original_text"]
 
-    # Raw sample_input.txt pasted directly (has unescaped quotes on line 13) returns helpful 422
-    raw_broken = ('{"text": "' + _SAMPLE_INPUT + '", "compression_ratio": 0.5}').encode("utf-8")
-    r_bad = client.post("/compress", content=raw_broken, headers={"Content-Type": "application/json"})
+    # 2. Raw sample_input.txt pasted directly (raw newlines + unescaped f"profile:{user_id}" quotes)
+    raw_sample = ('{\n  "text": "' + _SAMPLE_INPUT + '",\n  "compression_ratio": 0.5\n}').encode("utf-8")
+    r_sample = client.post("/compress", content=raw_sample, headers={"Content-Type": "application/json"})
+    assert r_sample.status_code == 200, r_sample.text
+    assert 'f"profile:{user_id}"' in r_sample.json()["original_text"]
+    assert 'f"profile:{user_id}"' in r_sample.json()["compressed_text"]
+
+    # 3. Also works when prompt is the LAST field in /ai/chat
+    raw_chat = ('{\n  "compression_ratio": 0.5,\n  "prompt": "' + _SAMPLE_INPUT + '"\n}').encode("utf-8")
+    r_chat = client.post("/ai/chat", content=raw_chat, headers={"Content-Type": "application/json"})
+    assert r_chat.status_code == 200, r_chat.text
+    assert r_chat.json()["ai_called"] is False
+    assert 'f"profile:{user_id}"' in r_chat.json()["original_text"]
+
+    # 4. Truly malformed JSON still returns a clear 422 error
+    r_bad = client.post("/compress", content=b'{"text": "unclosed', headers={"Content-Type": "application/json"})
     assert r_bad.status_code == 422
-    msg = r_bad.json()["detail"][0]["msg"]
-    assert "double quotes" in msg.lower()
-    assert "line" in msg.lower()
+    assert "line" in r_bad.json()["detail"][0]["msg"].lower()
 
 
 def test_ai_chat_no_key_and_all_five_providers(client: TestClient) -> None:
