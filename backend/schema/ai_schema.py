@@ -43,6 +43,14 @@ class AIGenerateRequest(BaseModel):
     """Send a prompt (e.g., already compressed) directly to an AI provider."""
 
     prompt: str = Field(..., min_length=1, description="Prompt text to send to the AI.")
+    conversation_id: Optional[int] = Field(
+        default=None,
+        description="Optional existing conversation ID to continue and save into.",
+    )
+    title: Optional[str] = Field(
+        default=None,
+        description="Optional title when creating a new conversation.",
+    )
     provider: Optional[ProviderName] = Field(
         default=None,
         description=(
@@ -87,6 +95,7 @@ class AIGenerateRequest(BaseModel):
 class AIGenerateResponse(BaseModel):
     """Response from the external AI provider."""
 
+    conversation_id: Optional[int] = None
     provider: str
     model: str
     prompt_sent: str
@@ -98,6 +107,8 @@ class CompressAndGenerateRequest(BaseModel):
     """Compress a prompt first, then send the compressed prompt to an AI provider."""
 
     text: str = Field(..., min_length=1, description="Original long prompt text.")
+    conversation_id: Optional[int] = Field(default=None)
+    title: Optional[str] = Field(default=None)
     compression_ratio: float = Field(
         default=0.5,
         ge=0.1,
@@ -136,6 +147,8 @@ class CompressAndGenerateRequest(BaseModel):
 class CompressAndGenerateResponse(BaseModel):
     """Combined compression metrics and AI response."""
 
+    compression_id: Optional[int] = None
+    conversation_id: Optional[int] = None
     original_tokens: int
     compressed_tokens: int
     compression_ratio: float
@@ -158,6 +171,14 @@ class ChatRequest(BaseModel):
     """
 
     prompt: str = Field(..., min_length=1, description="User prompt to compress (and optionally send to AI).")
+    conversation_id: Optional[int] = Field(
+        default=None,
+        description="Optional existing conversation ID to continue multi-turn chat.",
+    )
+    title: Optional[str] = Field(
+        default=None,
+        description="Optional title for a newly created conversation.",
+    )
     compression_ratio: float = Field(
         default=0.5,
         ge=0.1,
@@ -220,6 +241,8 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     """Unified response containing compressed prompt, stats, and optional AI reply."""
 
+    compression_id: Optional[int] = None
+    conversation_id: Optional[int] = None
     original_text: str
     compressed_text: str
     original_tokens: int

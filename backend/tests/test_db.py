@@ -54,6 +54,9 @@ def test_unified_alembic_migration_creates_all_six_tables(tmp_path: Path) -> Non
             "login_attempts",
             "documents",
             "segments",
+            "prompt_compressions",
+            "chat_conversations",
+            "chat_messages",
         }
 
         doc_cols = {row[1] for row in conn.execute("PRAGMA table_info(documents)").fetchall()}

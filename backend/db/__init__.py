@@ -1,4 +1,4 @@
-"""Unified backend database package (auth + documents/segments)."""
+"""Unified backend database package (auth, documents, compressions, and AI chats)."""
 
 from .engine import (
     DEFAULT_DB_URL,
@@ -11,30 +11,61 @@ from .engine import (
 )
 from .models import (
     Base,
+    ChatConversation,
+    ChatMessageRecord,
     Document,
     LoginAttempt,
+    PromptCompression,
     RefreshToken,
     RevokedAccessToken,
     SegmentRecord,
     User,
 )
-from .repository import load_document, save_processed_document
+from .repository import (
+    delete_chat_conversation,
+    delete_prompt_compression,
+    get_chat_conversation,
+    get_chat_conversation_with_messages,
+    get_conversation_history_for_ai,
+    get_or_create_conversation,
+    get_prompt_compression,
+    list_chat_conversations,
+    list_prompt_compressions,
+    load_document,
+    save_chat_exchange,
+    save_processed_document,
+    save_prompt_compression,
+)
 
 __all__ = [
     "Base",
+    "ChatConversation",
+    "ChatMessageRecord",
     "DEFAULT_DB_URL",
     "DEFAULT_SQLITE_PATH",
     "Document",
     "LoginAttempt",
+    "PromptCompression",
     "RefreshToken",
     "RevokedAccessToken",
     "SegmentRecord",
     "User",
+    "delete_chat_conversation",
+    "delete_prompt_compression",
+    "get_chat_conversation",
+    "get_chat_conversation_with_messages",
+    "get_conversation_history_for_ai",
     "get_engine",
+    "get_or_create_conversation",
+    "get_prompt_compression",
     "get_session",
     "init_db",
+    "list_chat_conversations",
+    "list_prompt_compressions",
     "load_document",
     "resolve_db_url",
     "resolve_sqlite_path",
+    "save_chat_exchange",
     "save_processed_document",
+    "save_prompt_compression",
 ]

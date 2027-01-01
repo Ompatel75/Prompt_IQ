@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -30,6 +30,7 @@ class CompressRequest(BaseModel):
 class CompressResponse(BaseModel):
     """Response payload containing compressed text and token statistics."""
 
+    compression_id: Optional[int] = None
     original_text: str
     compressed_text: str
     original_tokens: int
